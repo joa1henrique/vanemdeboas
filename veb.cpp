@@ -176,8 +176,8 @@ void veb_remove(VEB* V, uint32_t x) {
     if (cl->empty()) {
         // Cluster esvaziou: remove do summary e libera memória
         veb_remove(V->summary, h);
-        V->clusters.remove(h);  // retira da hash table (NÃO chama delete)
-        delete cl;               // libera explicitamente
+        delete cl;               // 1º: Libera explicitamente a memória do cluster vEB
+        V->clusters.remove(h);   // 2º: Retira o ponteiro da hash table com segurança
 
         // Atualiza max se necessário
         if (static_cast<int64_t>(x) == V->max_val) {
@@ -307,11 +307,7 @@ int64_t veb_predecessor(VEB* V, uint32_t x) {
 // Formato: "IMP\nMin: <min>, C[i]: v1, v2, ..., C[j]: v3, ...\n"
 //
 // Imprime o min global e, para cada cluster não vazio do 1º nível (ordenados
-// pelo índice de cluster), os valores armazenados dentro dele (em ordem
-// crescente, percorridos via min + sucessores).
-//
-// Os valores listados em C[i] são os LOW BITS (valores dentro do sub-VEB),
-// não os valores reconstruídos completos — reflete a "visão do 1º nível".
+// pelo índice de cluster), os valores absolutos reconstruídos via veb_index.
 // ---------------------------------------------------------------------------
 void veb_print(VEB* V) {
     std::cout << "IMP\n";
@@ -333,16 +329,16 @@ void veb_print(VEB* V) {
             if (cl && !cl->empty()) {
                 std::cout << ", C[" << c << "]: ";
 
-                // Imprime min do cluster (lazy, não está em sub-cluster)
-                std::cout << cl->min_val;
+                // Imprime o valor absoluto real do mínimo reconstruído
+                std::cout << veb_index(c, cl->min_val, V->u);
 
-                // Imprime os demais via sucessores
+                // Imprime os demais elementos absolutos via sucessores
                 if (cl->min_val != cl->max_val) {
                     int64_t cur = cl->min_val;
                     while (true) {
                         int64_t nxt = veb_successor(cl, static_cast<uint32_t>(cur));
                         if (nxt == -1) break;
-                        std::cout << ", " << nxt;
+                        std::cout << ", " << veb_index(c, nxt, V->u);
                         cur = nxt;
                     }
                 }
