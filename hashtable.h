@@ -1,15 +1,14 @@
 // hashtable.h
-// Tabela de dispersão com endereçamento aberto (linear probing + tombstones).
-// Suporta table doubling/halving para manter O(n) espaço.
-// Mapeia chaves uint32_t → ponteiros VEB*.
+// Mapeia chaves uint32_t para os clusters (VEB*).
 //
-// Sentinela: usa campo 'state' por slot (sem conflito com chaves válidas).
+// Redimensionamento dinâmico (table doubling/halving) para otimizar espaço.
+// Uso de estado explícito por slot em vez de chaves sentinelas.
+
 
 #pragma once
 #include <cstdint>
 #include <cstddef>
 
-// Declaração antecipada para quebrar dependência circular (VEB inclui HashTable)
 struct VEB;
 
 class HashTable {
@@ -17,23 +16,20 @@ public:
     HashTable();
     ~HashTable();
 
-    // Não copiável (ponteiros de VEB não devem ser duplicados implicitamente)
+    // Impede cópias para evitar ponteiros duplicados e bugs de memória
     HashTable(const HashTable&)            = delete;
     HashTable& operator=(const HashTable&) = delete;
 
-    // Insere ou atualiza (key → value). NÃO transfere ownership do VEB*.
     void   insert(uint32_t key, VEB* value);
 
-    // Retorna o ponteiro associado à chave, ou nullptr se não existir.
     VEB*   get(uint32_t key) const;
 
-    // Verifica existência da chave.
     bool   contains(uint32_t key) const;
 
-    // Remove a entrada (NÃO libera o VEB* associado; cuidado com memory leak).
+    // Remove o item da tabela, mas não desaloca a memória do cluster.
     void   remove(uint32_t key);
 
-    // Libera (delete) todos os VEB* armazenados. Chamado pelo destrutor de VEB.
+    // Desaloca da memória todos os clusters da tabela. Chamado no destrutor.
     void   delete_all_values();
 
     // Número de entradas ativas.

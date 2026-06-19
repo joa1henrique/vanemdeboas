@@ -1,15 +1,6 @@
 // veb.cpp
 // Implementação da van Emde Boas com espaço linear.
-//
 // Referência principal: CLRS 4ª ed., Capítulo 20.
-// Adaptações para espaço linear: clusters armazenados em HashTable (somente
-// clusters não vazios existem em memória → espaço O(n) total).
-//
-// Níveis de recursão para universo 2^32:
-//   u=2^32  →  sqrt=2^16  →  u=2^16
-//   u=2^16  →  sqrt=2^8   →  u=2^8
-//   u=2^8   →  sqrt=2^4   →  u=2^4
-//   u=2^4   →  sqrt=2^2   →  u=2^2  (caso base)
 
 #include "veb.h"
 #include <iostream>
@@ -19,7 +10,7 @@
 // Funções auxiliares de índice
 // ---------------------------------------------------------------------------
 
-// Para u = 2^k, __builtin_ctzll(u) == k (conta trailing zeros).
+// Retorna a raiz quadrada inferior (lower_sqrt) usando bits
 uint64_t veb_lower_sqrt(uint64_t u) {
     int k = __builtin_ctzll(u);          // k = log2(u)
     return static_cast<uint64_t>(1) << (k / 2);
@@ -50,11 +41,8 @@ VEB::VEB(uint64_t universe_size)
     : u(universe_size), min_val(-1), max_val(-1), summary(nullptr) {}
 
 VEB::~VEB() {
-    // Libera a sub-estrutura de summary
     delete summary;
-    // Libera todos os clusters (VEB*) armazenados na hash table
-    clusters.delete_all_values();
-    // O destrutor de clusters (HashTable::~HashTable) libera o array interno
+    clusters.delete_all_values(); // Libera todos os clusters alocados
 }
 
 // ---------------------------------------------------------------------------
@@ -63,11 +51,11 @@ VEB::~VEB() {
 bool veb_contains(VEB* V, uint32_t x) {
     if (!V || V->empty()) return false;
 
-    // Min e max são casos imediatos (o min é lazy, não está em nenhum cluster)
+    // Min e max são checados diretamente (min_val é lazy e fica fora dos clusters)
     if (static_cast<int64_t>(x) == V->min_val ||
         static_cast<int64_t>(x) == V->max_val) return true;
 
-    if (V->u == 2) return false;  // caso base: só teria 0 ou 1
+    if (V->u == 2) return false;  // Caso base: universo = 2
 
     uint32_t h  = veb_high(x, V->u);
     VEB*     cl = V->clusters.get(h);
@@ -76,22 +64,19 @@ bool veb_contains(VEB* V, uint32_t x) {
     return veb_contains(cl, veb_low(x, V->u));
 }
 
-// ---------------------------------------------------------------------------
-// veb_insert  (CLRS 20.3 — INSERT)
-// ---------------------------------------------------------------------------
+// Insere x na estrutura
 void veb_insert(VEB* V, uint32_t x) {
     if (!V->empty() && (static_cast<int64_t>(x) == V->min_val || static_cast<int64_t>(x) == V->max_val)) {
         return;
     }
 
     if (V->empty()) {
-        // Caso base: estrutura vazia → só define min e max (lazy)
+        // Árvore vazia: apenas define min_val e max_val
         V->min_val = V->max_val = static_cast<int64_t>(x);
         return;
     }
 
-    // Se x é menor que o min atual, troca (lazy insertion):
-    // o novo min fica "fora" dos clusters; o antigo min continua processamento.
+    // Se x for menor que o mínimo, troca os valores (lazy insertion)
     if (static_cast<int64_t>(x) < V->min_val) {
         uint32_t tmp = static_cast<uint32_t>(V->min_val);
         V->min_val   = static_cast<int64_t>(x);
@@ -114,33 +99,29 @@ void veb_insert(VEB* V, uint32_t x) {
     VEB* cl = V->clusters.get(h);
 
     if (!cl) {
-        // Cluster não existe: cria e registra no summary
+        // Cria o cluster se ele ainda não existir
         cl = new VEB(lo_sq);
         V->clusters.insert(h, cl);
 
-        // Cria summary sob demanda (lazy)
+        // Cria o summary se necessário e insere o índice do cluster nele
         if (!V->summary) {
             V->summary = new VEB(hi_sq);
         }
-        veb_insert(V->summary, h);  // registra h no summary
+        veb_insert(V->summary, h);
     }
-    // Se o cluster já existe, o summary já tem h registrado
 
     veb_insert(cl, l);
 }
 
-// ---------------------------------------------------------------------------
-// veb_remove  (CLRS 20.3 — DELETE)
-// ---------------------------------------------------------------------------
+// Remove x da estrutura
 void veb_remove(VEB* V, uint32_t x) {
     if (V->empty()) return;
 
-    // Caso 1: apenas um elemento
+    // Apenas um elemento na árvore
     if (V->min_val == V->max_val) {
         if (static_cast<int64_t>(x) == V->min_val) {
-            V->min_val = V->max_val = -1;  // estrutura fica vazia
+            V->min_val = V->max_val = -1;  // Estrutura fica vazia
         }
-        // Se x != min_val, elemento não está na estrutura → no-op
         return;
     }
 
@@ -152,20 +133,16 @@ void veb_remove(VEB* V, uint32_t x) {
 
     // Caso geral: V tem pelo menos 2 elementos e u > 2
 
-    // Se x é o min (lazy), precisamos encontrar o próximo mínimo real
+    // Se x for o mínimo atual, precisamos encontrar o próximo mínimo real
     if (static_cast<int64_t>(x) == V->min_val) {
-        // O menor cluster não vazio é summary->min_val
         uint32_t first_c = static_cast<uint32_t>(V->summary->min_val);
         VEB*     cl_f    = V->clusters.get(first_c);
 
-        // O novo min é index(first_c, cl_f->min_val)
         uint64_t new_min = veb_index(first_c,
                                      static_cast<uint32_t>(cl_f->min_val),
                                      V->u);
         V->min_val = static_cast<int64_t>(new_min);
-
-        // Continuamos o processo de remoção para o antigo x (que agora é new_min)
-        x = static_cast<uint32_t>(new_min);
+        x = static_cast<uint32_t>(new_min); // Continua a remoção para o valor promovido
     }
 
     uint64_t lo_sq = veb_lower_sqrt(V->u);
@@ -173,22 +150,21 @@ void veb_remove(VEB* V, uint32_t x) {
     uint32_t l     = static_cast<uint32_t>(x % lo_sq);
 
     VEB* cl = V->clusters.get(h);
-    if (!cl) return;  // elemento não está na estrutura
+    if (!cl) return;
 
     veb_remove(cl, l);
 
     if (cl->empty()) {
-        // Cluster esvaziou: remove do summary e libera memória
+        // Libera a memória do cluster e o remove do summary e da tabela hash
         veb_remove(V->summary, h);
-        delete cl;               // 1º: Libera explicitamente a memória do cluster vEB
-        V->clusters.remove(h);   // 2º: Retira o ponteiro da hash table com segurança
+        delete cl;
+        V->clusters.remove(h);
 
-        // Atualiza max se necessário
+        // Atualiza o max se o elemento removido era o máximo atual
         if (static_cast<int64_t>(x) == V->max_val) {
             int64_t sum_max = V->summary->max_val;
             if (sum_max == -1) {
-                // Não há mais clusters: max = min (último elemento)
-                V->max_val = V->min_val;
+                V->max_val = V->min_val; // Restou apenas o min
             } else {
                 VEB* last_cl = V->clusters.get(static_cast<uint32_t>(sum_max));
                 V->max_val = static_cast<int64_t>(
@@ -198,30 +174,25 @@ void veb_remove(VEB* V, uint32_t x) {
             }
         }
     } else if (static_cast<int64_t>(x) == V->max_val) {
-        // Cluster ainda tem elementos; atualiza max com novo máximo do cluster
+        // Atualiza o máximo com o novo maior valor restante do cluster
         V->max_val = static_cast<int64_t>(
             veb_index(h, static_cast<uint32_t>(cl->max_val), V->u));
     }
 }
 
-// ---------------------------------------------------------------------------
-// veb_successor  (CLRS 20.3 — SUCCESSOR)
-// Retorna o menor valor > x presente na estrutura, ou -1 (+INF) se inexistente.
-// ---------------------------------------------------------------------------
+// Retorna o menor valor > x, ou -1 se não houver
 int64_t veb_successor(VEB* V, uint32_t x) {
     if (!V || V->empty()) return -1;
 
-    // Caso base
     if (V->u == 2) {
-        // Universo {0,1}: sucessor de 0 é 1 (se 1 está presente)
         if (x == 0 && V->max_val == 1) return 1;
         return -1;
     }
 
-    // x < min → o próprio min é o sucessor
+    // Se x for menor que o mínimo, o sucessor é o próprio mínimo
     if (V->min_val != -1 && static_cast<int64_t>(x) < V->min_val) {
         return V->min_val;
-    }
+  }
 
     uint64_t lo_sq = veb_lower_sqrt(V->u);
     uint32_t h     = static_cast<uint32_t>(x / lo_sq);
@@ -231,14 +202,12 @@ int64_t veb_successor(VEB* V, uint32_t x) {
     int64_t max_low = (cl && !cl->empty()) ? cl->max_val : -1;
 
     if (max_low != -1 && static_cast<int64_t>(l) < max_low) {
-        // Existe sucessor dentro do mesmo cluster
+        // Sucessor está no mesmo cluster
         int64_t succ_low = veb_successor(cl, l);
-        return static_cast<int64_t>(veb_index(h,
-                                              static_cast<uint32_t>(succ_low),
-                                              V->u));
+        return static_cast<int64_t>(veb_index(h, static_cast<uint32_t>(succ_low), V->u));
     }
 
-    // Busca no próximo cluster não vazio
+    // Busca o próximo cluster ativo no summary
     if (!V->summary) return -1;
     int64_t next_c = veb_successor(V->summary, h);
     if (next_c == -1) return -1;
@@ -246,26 +215,22 @@ int64_t veb_successor(VEB* V, uint32_t x) {
     VEB* next_cl = V->clusters.get(static_cast<uint32_t>(next_c));
     if (!next_cl || next_cl->empty()) return -1;
 
+    // Retorna o mínimo do próximo cluster ativo
     return static_cast<int64_t>(veb_index(static_cast<uint32_t>(next_c),
                                            static_cast<uint32_t>(next_cl->min_val),
                                            V->u));
 }
 
-// ---------------------------------------------------------------------------
-// veb_predecessor  (CLRS 20.3 — PREDECESSOR)
-// Retorna o maior valor < x presente na estrutura, ou -1 (-INF) se inexistente.
-// ---------------------------------------------------------------------------
+// Retorna o maior valor < x, ou -1 se não houver
 int64_t veb_predecessor(VEB* V, uint32_t x) {
     if (!V || V->empty()) return -1;
 
-    // Caso base
     if (V->u == 2) {
-        // Universo {0,1}: predecessor de 1 é 0 (se 0 está presente)
         if (x == 1 && V->min_val == 0) return 0;
         return -1;
     }
 
-    // x > max → o próprio max é o predecessor
+    // Se x for maior que o máximo, o predecessor é o próprio máximo
     if (V->max_val != -1 && static_cast<int64_t>(x) > V->max_val) {
         return V->max_val;
     }
@@ -278,22 +243,19 @@ int64_t veb_predecessor(VEB* V, uint32_t x) {
     int64_t min_low = (cl && !cl->empty()) ? cl->min_val : -1;
 
     if (min_low != -1 && static_cast<int64_t>(l) > min_low) {
-        // Existe predecessor dentro do mesmo cluster
+        // Predecessor está no mesmo cluster
         int64_t pred_low = veb_predecessor(cl, l);
-        return static_cast<int64_t>(veb_index(h,
-                                              static_cast<uint32_t>(pred_low),
-                                              V->u));
+        return static_cast<int64_t>(veb_index(h, static_cast<uint32_t>(pred_low), V->u));
     }
 
-    // Busca no cluster anterior não vazio (via summary)
+    // Busca o cluster ativo anterior no summary
     int64_t prev_c = -1;
     if (V->summary) {
         prev_c = veb_predecessor(V->summary, h);
     }
 
     if (prev_c == -1) {
-        // Sem cluster anterior: verificar o min lazy da raiz deste nível
-        // (o min não está em nenhum cluster — caso específico do CLRS)
+        // Se não há cluster anterior, verifica se o min_val (lazy) é o predecessor
         if (V->min_val != -1 && static_cast<int64_t>(x) > V->min_val) {
             return V->min_val;
         }
@@ -301,18 +263,13 @@ int64_t veb_predecessor(VEB* V, uint32_t x) {
     }
 
     VEB* prev_cl = V->clusters.get(static_cast<uint32_t>(prev_c));
+    // Retorna o máximo do cluster ativo anterior
     return static_cast<int64_t>(veb_index(static_cast<uint32_t>(prev_c),
                                            static_cast<uint32_t>(prev_cl->max_val),
                                            V->u));
 }
 
-// ---------------------------------------------------------------------------
-// veb_print  (IMP)
-// Formato: "IMP\nMin: <min>, C[i]: v1, v2, ..., C[j]: v3, ...\n"
-//
-// Imprime o min global e, para cada cluster não vazio do 1º nível (ordenados
-// pelo índice de cluster), os valores absolutos reconstruídos via veb_index.
-// ---------------------------------------------------------------------------
+// Imprime os clusters e seus elementos ordenados
 void veb_print(VEB* V) {
     std::cout << "IMP\n";
 
@@ -323,7 +280,7 @@ void veb_print(VEB* V) {
 
     std::cout << "Min: " << V->min_val;
 
-    // Percorre clusters não vazios usando o summary
+    // Percorre os clusters usando o summary
     if (V->u > 2 && V->summary && !V->summary->empty()) {
         int64_t c = V->summary->min_val;  // primeiro cluster (menor índice)
 
@@ -333,10 +290,10 @@ void veb_print(VEB* V) {
             if (cl && !cl->empty()) {
                 std::cout << ", C[" << c << "]: ";
 
-                // Imprime o valor local do mínimo do cluster
+                // Imprime o mínimo do cluster
                 std::cout << cl->min_val;
 
-                // Imprime os demais elementos locais via sucessores
+                // Imprime os demais elementos do cluster
                 if (cl->min_val != cl->max_val) {
                     int64_t cur = cl->min_val;
                     while (true) {
@@ -348,7 +305,7 @@ void veb_print(VEB* V) {
                 }
             }
 
-            // Avança para o próximo cluster no summary
+            // Próximo cluster
             c = veb_successor(V->summary, static_cast<uint32_t>(c));
         }
     }
