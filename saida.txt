@@ -1,0 +1,40 @@
+SUC 4
+5
+SUC 5
+10
+PRE 21
+20
+PRE 5
+-INF
+IMP
+Min: 5, C[0]: 10, 20, 100, C[1]: 0, 4
+SUC 20
+100
+SUC 100
+65536
+PRE 65536
+100
+IMP
+Min: 20, C[0]: 100, C[1]: 0, 4
+SUC 20
+100
+PRE 100
+20
+IMP
+Min: 20, C[0]: 100, C[1]: 0, 4, C[2]: 0, 1
+IMP
+Min: 20, C[0]: 100, C[2]: 0, 1
+SUC 100
+131072
+PRE 131072
+100
+IMP
+Min: 100, C[2]: 0, 1
+IMP
+Min: 100
+IMP
+Min: -INF
+SUC 0
++INF
+PRE 10
+-INF
