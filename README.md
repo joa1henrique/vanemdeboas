@@ -73,5 +73,5 @@ make test
 ```
 Isso gerará o arquivo `diferencas.txt`. Se o arquivo estiver vazio, significa que a saída do programa corresponde exatamente à saída esperada.
 
-> [!NOTE]
+> OBS.:
 > O comando `diff` no Makefile utiliza a flag `-Z` (`--ignore-trailing-space`). Isso foi adicionado para ignorar diferenças de espaços em branco no final de linhas e evitar falhas de execução no `make` devido à ausência de quebra de linha (erro `\ No newline at end of file`) no final do arquivo de saída esperada, o que costuma variar de acordo com o editor de texto ou o sistema operacional.
