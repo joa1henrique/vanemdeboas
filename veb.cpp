@@ -80,6 +80,10 @@ bool veb_contains(VEB* V, uint32_t x) {
 // veb_insert  (CLRS 20.3 — INSERT)
 // ---------------------------------------------------------------------------
 void veb_insert(VEB* V, uint32_t x) {
+    if (!V->empty() && (static_cast<int64_t>(x) == V->min_val || static_cast<int64_t>(x) == V->max_val)) {
+        return;
+    }
+
     if (V->empty()) {
         // Caso base: estrutura vazia → só define min e max (lazy)
         V->min_val = V->max_val = static_cast<int64_t>(x);

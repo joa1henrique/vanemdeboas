@@ -73,15 +73,15 @@ void HashTable::resize(size_t new_cap) {
     delete[] old_table;
 }
 
+// Table Doubling: dobra o tamanho da tabela quando a capacidade ocupada passa de 75%
 void HashTable::check_grow() {
-    // Fator de carga combinado (ativo + lápide) > 75%
     if ((count_ + tombstones_) * 4 > capacity_ * 3) {
         resize(capacity_ * 2);
     }
 }
 
+// Table Halving: divide o tamanho da tabela pela metade quando a ocupação cai abaixo de 25%
 void HashTable::check_shrink() {
-    // Fator de carga ativo < 25% e podemos reduzir
     if (capacity_ > MIN_CAPACITY && count_ * 4 < capacity_) {
         size_t new_cap = capacity_ / 2;
         if (new_cap < MIN_CAPACITY) new_cap = MIN_CAPACITY;
