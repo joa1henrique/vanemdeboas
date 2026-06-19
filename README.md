@@ -50,7 +50,7 @@ Ponto de entrada do programa.
 O projeto inclui um arquivo `Makefile` para facilitar a compilação e execução. A compilação necessita do GCC/G++ com suporte a **C++17**.
 
 ### Compilar (Build)
-Para compilar o código e gerar o executável `veb_tree.exe`, execute o seguinte comando no terminal (estando no diretório do projeto):
+Para compilar o código e gerar o executável `programa.exe`, execute o seguinte comando no terminal (estando no diretório do projeto):
 ```bash
 make build
 ```
@@ -65,3 +65,13 @@ Caso deseje passar um arquivo de entrada diferente (ex: `testes.txt`), você pod
 ```bash
 make run INPUT=testes.txt
 ```
+
+### Testar (Test)
+Para executar os testes automatizados comparando a saída do programa com a saída esperada (usando `entrada.txt` e `saida_esperada.txt` via `diff`), execute:
+```bash
+make test
+```
+Isso gerará o arquivo `diferencas.txt`. Se o arquivo estiver vazio, significa que a saída do programa corresponde exatamente à saída esperada.
+
+> OBS.:
+> O comando `diff` no Makefile utiliza a flag `-Z` (`--ignore-trailing-space`). Isso foi adicionado para ignorar diferenças de espaços em branco no final de linhas e evitar falhas de execução no `make` devido à ausência de quebra de linha (erro `\ No newline at end of file`) no final do arquivo de saída esperada, o que costuma variar de acordo com o editor de texto ou o sistema operacional.

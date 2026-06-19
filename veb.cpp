@@ -329,16 +329,16 @@ void veb_print(VEB* V) {
             if (cl && !cl->empty()) {
                 std::cout << ", C[" << c << "]: ";
 
-                // Imprime o valor absoluto real do mínimo reconstruído
-                std::cout << veb_index(c, cl->min_val, V->u);
+                // Imprime o valor local do mínimo do cluster
+                std::cout << cl->min_val;
 
-                // Imprime os demais elementos absolutos via sucessores
+                // Imprime os demais elementos locais via sucessores
                 if (cl->min_val != cl->max_val) {
                     int64_t cur = cl->min_val;
                     while (true) {
                         int64_t nxt = veb_successor(cl, static_cast<uint32_t>(cur));
                         if (nxt == -1) break;
-                        std::cout << ", " << veb_index(c, nxt, V->u);
+                        std::cout << ", " << nxt;
                         cur = nxt;
                     }
                 }
